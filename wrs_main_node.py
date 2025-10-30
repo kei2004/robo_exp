@@ -460,13 +460,20 @@ class WrsMainController(object):
         rospy.loginfo("#### start Task 1 ####")
         hsr_position = [
             ("tall_table", "look_at_tall_table"),
-            # ("near_long_table_l", "look_at_near_floor"),
+            ("near_long_table_l", "look_at_near_floor"),
             # ("long_table_r", "look_at_tall_table"),
         ]
 
+        hsr_position2 = [
+            ("long_table_r", "look_at_tall_table"),
+            ("near_long_table_l", "look_at_near_floor"),
+            
+        ]
+
+        #tall_table用
         total_cnt = 0
         for plc, pose in hsr_position:
-            for _ in range(self.DETECT_CNT):
+            while True:
                 # 移動と視線指示
                 self.goto_name(plc)
                 self.change_pose(pose)
@@ -478,7 +485,7 @@ class WrsMainController(object):
 
                 if graspable_obj is None:
                     rospy.logwarn("Cannot determine object to grasp. Grasping is aborted.")
-                    continue
+                    break
                 label = graspable_obj["label"]
                 grasp_bbox = graspable_obj["bbox"]
                 # TODO ラベル名を確認するためにコメントアウトを外す
@@ -487,7 +494,55 @@ class WrsMainController(object):
                 # 把持対象がある場合は把持関数実施
                 grasp_pos = self.get_grasp_coordinate(grasp_bbox)
                 self.change_pose("grasp_on_table")
-                self.exec_graspable_method(grasp_pos, label)
+                # exec_graspable_method が成功したか(True/False)をチェック
+                success = self.exec_graspable_method(grasp_pos, label)
+
+                if not success:
+                    rospy.logwarn("Cannot execute grasping method. Grasping is aborted.")
+                    # 掴めない物体（遠すぎるなど）だと判定された場合、
+                    # 無限ループを防ぐために、この場所のループを抜ける
+                    break
+
+                self.change_pose("all_neutral")
+
+                # binに入れる
+                if total_cnt % 2 == 0:  self.put_in_place("bin_a_place", "put_in_bin")
+                else:  self.put_in_place("bin_b_place", "put_in_bin")
+                total_cnt += 1
+
+        #long_table_r用
+        total_cnt = 0
+        for plc, pose in hsr_position2:
+            while True:
+                # 移動と視線指示
+                self.goto_name(plc)
+                self.change_pose(pose)
+                gripper.command(0)
+
+                # 把持対象の有無チェック
+                detected_objs = self.get_latest_detection()
+                graspable_obj = self.get_most_graspable_obj(detected_objs.bboxes)
+
+                if graspable_obj is None:
+                    rospy.logwarn("Cannot determine object to grasp. Grasping is aborted.")
+                    break
+                label = graspable_obj["label"]
+                grasp_bbox = graspable_obj["bbox"]
+                # TODO ラベル名を確認するためにコメントアウトを外す
+                # rospy.loginfo("grasp the " + label)
+
+                # 把持対象がある場合は把持関数実施
+                grasp_pos = self.get_grasp_coordinate(grasp_bbox)
+                self.change_pose("grasp_on_table")
+                # exec_graspable_method が成功したか(True/False)をチェック
+                success = self.exec_graspable_method(grasp_pos, label)
+
+                if not success:
+                    rospy.logwarn("Cannot execute grasping method. Grasping is aborted.")
+                    # 掴めない物体（遠すぎるなど）だと判定された場合、
+                    # 無限ループを防ぐために、この場所のループを抜ける
+                    break
+
                 self.change_pose("all_neutral")
 
                 # binに入れる
